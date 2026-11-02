@@ -63,6 +63,11 @@ function setupScene(ctx: gsap.Context) {
       scrollTrigger: {
         trigger: scene,
         pin: true,
+        // Browsers scroll off the main thread, so they can paint a frame or
+        // two before ScrollTrigger pins (most visible in Firefox); this
+        // applies the pin slightly early so the scene does not jump as it
+        // locks.
+        anticipatePin: 1,
         scrub: 1,
         end: () => `+=${getScroll()}`,
         onUpdate: (self) => {

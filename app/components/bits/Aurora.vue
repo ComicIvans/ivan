@@ -46,9 +46,13 @@
  * SOFTWARE.
  */
 
-// Runs a single fullscreen-triangle OGL shader; rendering pauses while
-// the element is off-screen or the tab is hidden to save GPU/battery. Mount it
-// behind <ClientOnly> and never for reduced-motion users.
+// Runs a single fullscreen-triangle OGL shader at 30 fps. Rendering pauses
+// while the element is off-screen or the tab is hidden, and the aurora freezes
+// on its last frame after FREEZE_AFTER_MS without pointer movement over its
+// parent (the element it decorates): a page that keeps drawing while nobody
+// looks costs GPU time and battery. Coming back into view or a pointer over
+// the parent wakes it. It needs WebGL2 and leaves nothing behind without it.
+// Mount it behind <ClientOnly> and never for reduced-motion users.
 import { Color, Mesh, Program, Renderer, Triangle } from 'ogl'
 import { auroraColorStops } from '~~/shared/constants/theme'
 
@@ -172,6 +176,9 @@ const props = withDefaults(defineProps<AuroraProps>(), {
   speed: 1.0,
 })
 
+const FRAME_MS = 1000 / 30
+const FREEZE_AFTER_MS = 10_000
+
 const ctnDom = ref<HTMLDivElement | null>(null)
 
 let animateId = 0
@@ -180,8 +187,15 @@ let program: InstanceType<typeof Program> | null = null
 let mesh: InstanceType<typeof Mesh> | null = null
 let resizeHandler: (() => void) | null = null
 let visibilityHandler: (() => void) | null = null
+let pointerTarget: HTMLElement | null = null
 let intersectionObserver: IntersectionObserver | null = null
+let idleHandle = 0
 let inViewport = true
+// Animation time only advances while the loop runs, so a paused or frozen
+// aurora resumes where it stopped instead of jumping ahead.
+let elapsed = 0
+let lastFrame = 0
+let lastActivity = 0
 
 // Converted once per colour change (e.g. a colour mode switch), not per frame.
 const colorStopValues = computed(() =>
@@ -191,48 +205,81 @@ const colorStopValues = computed(() =>
   })
 )
 
-const startLoop = () => {
-  if (animateId) return
-  const update = (t: number) => {
-    animateId = requestAnimationFrame(update)
-    if (!program || !renderer || !mesh) return
-    program.uniforms.uTime.value = t * 0.01 * props.speed * 0.1
-    program.uniforms.uAmplitude.value = props.amplitude
-    program.uniforms.uBlend.value = props.blend
-    program.uniforms.uColorStops.value = colorStopValues.value
-    renderer.render({ scene: mesh })
-  }
-  animateId = requestAnimationFrame(update)
+const draw = () => {
+  if (!program || !renderer || !mesh) return
+  program.uniforms.uTime.value = elapsed * 0.01 * props.speed * 0.1
+  program.uniforms.uAmplitude.value = props.amplitude
+  program.uniforms.uBlend.value = props.blend
+  program.uniforms.uColorStops.value = colorStopValues.value
+  renderer.render({ scene: mesh })
 }
 
 const stopLoop = () => {
   if (!animateId) return
   cancelAnimationFrame(animateId)
   animateId = 0
+  lastFrame = 0
+}
+
+const startLoop = () => {
+  if (animateId) return
+  const update = (t: number) => {
+    animateId = requestAnimationFrame(update)
+    if (t - lastActivity > FREEZE_AFTER_MS) {
+      stopLoop()
+      return
+    }
+    if (lastFrame && t - lastFrame < FRAME_MS - 1) return
+    // A long gap (a busy main thread) advances at most a few frames' worth.
+    elapsed += lastFrame ? Math.min(t - lastFrame, 100) : 0
+    lastFrame = t
+    draw()
+  }
+  animateId = requestAnimationFrame(update)
 }
 
 const syncLoop = () => {
-  if (inViewport && !document.hidden) startLoop()
+  if (renderer && inViewport && !document.hidden) startLoop()
   else stopLoop()
 }
 
-onMounted(() => {
+const wake = () => {
+  lastActivity = performance.now()
+  syncLoop()
+}
+
+// The canvas keeps its last frame while frozen, so a colour mode switch
+// repaints that frame in the new colours without waking the loop.
+watch(colorStopValues, draw)
+
+function init() {
+  idleHandle = 0
   const ctn = ctnDom.value
   if (!ctn) return
 
-  renderer = new Renderer({ alpha: true, premultipliedAlpha: true, antialias: true })
+  // The shader is WebGL2 (GLSL 3.00): without it, keep the CSS backdrop. Probe
+  // on the canvas ogl then uses (it gets the same context back), so ogl never
+  // falls back to WebGL1 or logs a missing context. The first getContext call
+  // fixes the attributes, so they match the ones ogl asks for.
+  const canvas = document.createElement('canvas')
+  if (!canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false })) {
+    return
+  }
+  renderer = new Renderer({ canvas, alpha: true, premultipliedAlpha: true })
   const gl = renderer.gl
   gl.clearColor(0, 0, 0, 0)
   gl.enable(gl.BLEND)
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
   gl.canvas.style.backgroundColor = 'transparent'
 
+  // Resizing clears the canvas, so a frozen aurora draws its frame again.
   resizeHandler = () => {
     if (!ctn || !renderer) return
     renderer.setSize(ctn.offsetWidth, ctn.offsetHeight)
     if (program) {
       program.uniforms.uResolution.value = [ctn.offsetWidth, ctn.offsetHeight]
     }
+    draw()
   }
   window.addEventListener('resize', resizeHandler)
 
@@ -256,24 +303,44 @@ onMounted(() => {
   mesh = new Mesh(gl, { geometry, program })
   ctn.appendChild(gl.canvas)
 
+  // Scrolling back to the hero or returning to the tab counts as arriving
+  // again, so the aurora moves for another FREEZE_AFTER_MS.
   intersectionObserver = new IntersectionObserver((entries) => {
+    const wasInViewport = inViewport
     inViewport = entries.some((entry) => entry.isIntersecting)
-    syncLoop()
+    if (inViewport && !wasInViewport) wake()
+    else syncLoop()
   })
   intersectionObserver.observe(ctn)
 
-  visibilityHandler = syncLoop
+  visibilityHandler = () => (document.hidden ? syncLoop() : wake())
   document.addEventListener('visibilitychange', visibilityHandler)
 
+  // The container ignores the pointer (pointer-events: none), so listen on
+  // the element it decorates.
+  pointerTarget = ctn.parentElement
+  pointerTarget?.addEventListener('pointermove', wake, { passive: true })
+
+  lastActivity = performance.now()
   resizeHandler()
   syncLoop()
+}
+
+// Creating the WebGL context and compiling the shader take a long task the
+// first time, so they wait for an idle moment instead of competing with
+// hydration and the first scroll.
+onMounted(() => {
+  idleHandle = requestIdleCallback(init, { timeout: 2000 })
 })
 
 onUnmounted(() => {
+  if (idleHandle) cancelIdleCallback(idleHandle)
   stopLoop()
   intersectionObserver?.disconnect()
   if (resizeHandler) window.removeEventListener('resize', resizeHandler)
   if (visibilityHandler) document.removeEventListener('visibilitychange', visibilityHandler)
+  pointerTarget?.removeEventListener('pointermove', wake)
+  pointerTarget = null
   if (renderer) {
     const ctn = ctnDom.value
     const canvas = renderer.gl.canvas

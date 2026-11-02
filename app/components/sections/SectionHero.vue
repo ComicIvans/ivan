@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import gsap from 'gsap'
 import { auroraColorStops as auroraColorStopsByScheme } from '~~/shared/constants/theme'
 import { variantsById } from '~/components/credential/credentialVariants'
 
@@ -18,19 +17,9 @@ const { getCoverAlt } = useGalleryImages()
 const { highlights, currentRole, projects, representationStats, stack } = useProfile()
 
 // Hero aurora: WebGL is a garnish, so it only mounts client-side on the full
-// motion tier and when WebGL2 is actually available. The panel gradient in
-// CSS stays as the SSR/static fallback.
-const webgl2Available = ref(false)
-
-onMounted(() => {
-  try {
-    webgl2Available.value = document.createElement('canvas').getContext('webgl2') !== null
-  } catch {
-    webgl2Available.value = false
-  }
-})
-
-const showAurora = computed(() => webgl2Available.value && motionTier.value === 'full')
+// motion tier; the component itself gives up without WebGL2. The panel
+// gradient in CSS stays as the SSR/static fallback.
+const showAurora = computed(() => motionTier.value === 'full')
 
 const auroraColorStops = computed(() => [
   ...(colorMode.value === 'dark' ? auroraColorStopsByScheme.dark : auroraColorStopsByScheme.light),
@@ -79,41 +68,31 @@ const isLastLeadTile = (index: number) =>
 
 const { goTo } = useSectionNav()
 
+// The "now" dot pings a few times once it first scrolls into view (the tile
+// sits below the fold), not at load, when nobody would see it. A latch rather
+// than useElementVisibility's `once`, which misses a tile already in view at
+// the first callback (a restored scroll position).
+const nowTile = useTemplateRef<HTMLElement>('nowTile')
+const nowTileSeen = ref(false)
+const { stop: stopNowTileObserver } = useIntersectionObserver(nowTile, (entries) => {
+  if (!entries.some((entry) => entry.isIntersecting)) return
+  nowTileSeen.value = true
+  stopNowTileObserver()
+})
+
 const primaryCta = useTemplateRef<HTMLElement>('primaryCta')
 useMagnet(primaryCta)
 
 const sectionEl = useTemplateRef<HTMLElement>('sectionEl')
 
 // The headline itself does not animate: it is the first thing painted (and
-// the largest), so it stays exactly as the server rendered it.
+// the largest), so it stays exactly as the server rendered it. The hero
+// recedes on scroll in CSS (.hero-inner below), off the main thread.
 useGsapMatchMedia(sectionEl, (ctx) => {
   const section = sectionEl.value
   if (!section || ctx.conditions?.reduceMotion) return
 
-  const removeFocusReveal = revealOnScroll(
-    section,
-    Array.from(section.querySelectorAll<HTMLElement>('.bento-tile'))
-  )
-
-  // Hero recedes as the next content scrolls in (keyed to the panel, not the
-  // whole section, so the bento grid below doesn't stretch the effect).
-  // Scrubbed parallax is a full-tier effect.
-  const heroPanel = section.querySelector('.home-hero-panel')
-  if (ctx.conditions?.fullMotion && heroPanel) {
-    gsap.to('.hero-inner', {
-      yPercent: -8,
-      autoAlpha: 0.35,
-      ease: 'none',
-      scrollTrigger: {
-        trigger: heroPanel,
-        start: 'bottom 85%',
-        end: 'bottom 35%',
-        scrub: true,
-      },
-    })
-  }
-
-  return removeFocusReveal
+  return revealOnScroll(section, Array.from(section.querySelectorAll<HTMLElement>('.bento-tile')))
 })
 </script>
 
@@ -232,6 +211,7 @@ useGsapMatchMedia(sectionEl, (ctx) => {
 
         <button
           v-if="currentRole"
+          ref="nowTile"
           v-spotlight
           type="button"
           class="bento-tile surface-glass motion-link-card block cursor-pointer rounded-2xl p-5 text-left sm:p-6"
@@ -241,8 +221,11 @@ useGsapMatchMedia(sectionEl, (ctx) => {
           <!-- Phrasing content only inside a button: spans, not paragraphs -->
           <span class="flex items-center gap-2 text-xs font-medium tracking-wide text-primary">
             <span class="relative flex size-2" aria-hidden="true">
+              <!-- is-seen goes on the dot, not the button: a class patch there
+                   would drop the spotlight-card class v-spotlight adds -->
               <span
                 class="now-dot-ping absolute inline-flex size-full rounded-full bg-primary-500"
+                :class="{ 'is-seen': nowTileSeen }"
               />
               <span class="relative inline-flex size-2 rounded-full bg-primary-500" />
             </span>
@@ -313,8 +296,40 @@ useGsapMatchMedia(sectionEl, (ctx) => {
 <style scoped>
 @reference '../../assets/css/main.css';
 
+/* No backdrop blur: on the still page background it only softened the grain,
+   at the cost of a GPU pass on every scrolled frame, so the panel is a little
+   more opaque instead. */
 .home-hero-panel {
-  @apply relative overflow-hidden rounded-[2rem] border border-default bg-default/80 px-6 py-10 shadow-sm shadow-black/5 backdrop-blur-xl sm:px-8 sm:py-12 dark:bg-elevated/75 dark:shadow-black/30;
+  @apply relative overflow-hidden rounded-[2rem] border border-default bg-default/90 px-6 py-10 shadow-sm shadow-black/5 sm:px-8 sm:py-12 dark:bg-elevated/85 dark:shadow-black/30;
+}
+
+/* Full motion tier (the same query as useMotionTier's 'full'): the hero
+   recedes while the panel's bottom edge rises from 85% to 35% of the
+   viewport. The insets narrow the timeline's view to that band (replacing the
+   root's scroll-padding), and the panel is always taller than the band, so
+   its exit range is exactly that stretch whatever the panel's height. A
+   scroll-driven animation runs off the main thread, so it keeps pace with the
+   scrolled page; without support the hero simply stays put. */
+.home-hero-panel {
+  view-timeline: --hero-panel block;
+  view-timeline-inset: 35% 15%;
+}
+
+@supports (animation-timeline: view()) {
+  @media (min-width: 1024px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    .hero-inner {
+      animation: hero-recede linear both;
+      animation-timeline: --hero-panel;
+      animation-range: exit;
+    }
+  }
+}
+
+@keyframes hero-recede {
+  to {
+    opacity: 0.35;
+    transform: translateY(-8%);
+  }
 }
 
 .home-hero-panel::after {
@@ -355,13 +370,15 @@ useGsapMatchMedia(sectionEl, (ctx) => {
     scale: 1.01;
   }
 
-  .now-dot-ping {
-    animation: now-ping 2.4s cubic-bezier(0, 0, 0.2, 1) infinite;
+  /* A few beats, then still: an endless loop keeps the page repainting while
+     nothing else happens. */
+  .now-dot-ping.is-seen {
+    animation: now-ping 2.4s cubic-bezier(0, 0, 0.2, 1) 4;
   }
 
   .hero-scroll-cue > span,
   .hero-scroll-cue :deep(svg) {
-    animation: cue-bob 2.2s ease-in-out infinite;
+    animation: cue-bob 2.2s ease-in-out 4;
   }
 }
 

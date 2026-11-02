@@ -350,6 +350,11 @@ onUnmounted(() => {
   height: 100%;
 }
 
+/* Frosted faces: this badge lives in a fixed layer the page scrolls beneath */
+.badge-box :deep(.badge-face) {
+  backdrop-filter: blur(10px);
+}
+
 /* Mid-flight: drop the blur so the compositor stays cheap */
 .badge-box.in-transit :deep(.badge-face) {
   backdrop-filter: none;

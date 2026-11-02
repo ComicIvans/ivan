@@ -161,9 +161,12 @@ textarea,
     color: transparent;
   }
 
+  /* One sweep, then still. Every idle loop here is finite: background-position
+     on clipped text repaints on the main thread, and any endless animation
+     keeps the page redrawing 60 times a second while nobody touches it. */
   @media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
     .ink-gradient {
-      animation: ink-sweep 9s var(--motion-emphasized) infinite;
+      animation: ink-sweep 9s var(--motion-emphasized);
     }
   }
 
@@ -227,11 +230,18 @@ textarea,
   /* Surfaces                                                          */
   /* ---------------------------------------------------------------- */
 
-  /* Frosted panel with a gradient hairline border. Base is tinted so the
-     glass stays visible on the near-white light theme. */
+  /* Translucent panel with a gradient hairline border. Base is tinted so the
+     glass stays visible on the near-white light theme. It does not blur what
+     is behind it: over the still page background a blur only softened the
+     grain, at the cost of a GPU pass on every scrolled frame, so the dark
+     panel is a little more opaque instead. */
   .surface-glass {
     position: relative;
     background: color-mix(in oklab, var(--ui-bg) 78%, var(--color-ember-400) 3%);
+  }
+
+  /* Frosted glass, only for surfaces the page scrolls beneath (the navbar). */
+  .surface-glass-frosted {
     /* Prefixed first: the minifier keeps only the last of the two when the
        unprefixed one comes first, and only Safari reads the prefixed one. */
     -webkit-backdrop-filter: blur(12px);
@@ -239,6 +249,11 @@ textarea,
   }
 
   .dark .surface-glass {
+    background: color-mix(in oklab, var(--ui-bg-elevated) 85%, transparent);
+  }
+
+  /* Its blur already hides the grain, so the navbar keeps the lighter tint. */
+  .dark .surface-glass-frosted {
     background: color-mix(in oklab, var(--ui-bg-elevated) 72%, transparent);
   }
 
@@ -332,8 +347,8 @@ textarea,
   /* ---------------------------------------------------------------- */
 
   /* One lift behavior for static cards and linked cards. The lift moves the
-     `translate` property, so `transform` stays free for GSAP entrances and
-     parallax, which a CSS transition on it would ease a second time. */
+     `translate` property, so `transform` stays free for GSAP and CSS
+     entrances, which a CSS transition on it would ease a second time. */
   .motion-card,
   .motion-link-card {
     transition:
@@ -363,14 +378,16 @@ textarea,
     background-image: linear-gradient(100deg, var(--color-ember-300), var(--color-amber-300), var(--color-ember-300));
   }
 
-  /* Shared idle float for portraits (desktop, motion-safe only) */
+  /* Shared idle float for portraits (desktop, motion-safe only): a few slow
+     breaths after the page opens. */
   @media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
     .float-y {
-      animation: float-y 6s ease-in-out infinite;
+      animation: float-y 6s ease-in-out 3;
     }
   }
 
-  /* Rotating conic aurora ring around circular portraits */
+  /* Conic aurora ring around circular portraits: one slow turn. The angle is
+     a custom property, so each frame repaints on the main thread. */
   .aurora-ring {
     position: relative;
     display: inline-flex;
@@ -388,12 +405,13 @@ textarea,
 
   @media (prefers-reduced-motion: no-preference) {
     .aurora-ring {
-      animation: ring-spin 30s linear infinite;
+      animation: ring-spin 30s linear;
     }
   }
 
   /* Scroll-driven entrance reveal: content is always readable, animation is
-     progressive enhancement (Chromium/Safari; Firefox falls back to static). */
+     progressive enhancement (browsers without scroll-driven animations show
+     the content still). */
   .reveal {
     opacity: 1;
   }
@@ -437,7 +455,8 @@ textarea,
     }
   }
 
-  /* Branded skeleton shimmer (referenced from app.config skeleton overrides) */
+  /* Branded skeleton tint (referenced from app.config skeleton overrides,
+     which also set its finite pulse). */
   .skeleton-brand {
     background: linear-gradient(
       100deg,
@@ -446,7 +465,6 @@ textarea,
       var(--ui-bg-elevated) 60%
     );
     background-size: 200% 100%;
-    animation: skeleton-shimmer 1.6s ease-in-out infinite;
   }
 
   /* ---------------------------------------------------------------- */
@@ -570,16 +588,6 @@ textarea,
 
     to {
       transform: scaleX(1);
-    }
-  }
-
-  @keyframes skeleton-shimmer {
-    from {
-      background-position: 200% 0;
-    }
-
-    to {
-      background-position: -200% 0;
     }
   }
 }

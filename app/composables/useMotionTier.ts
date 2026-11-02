@@ -4,7 +4,8 @@ export type MotionTier = 'full' | 'lite' | 'static'
  * Capability ladder for every JS-driven effect:
  * - 'full': fine pointer, hover, >=1024px, motion allowed — the traveling
  *   credential badge, cursor glow, magnetic hover, WebGL, the timeline
- *   thread, scrubbed parallax and text choreography may run.
+ *   thread, the pinned projects scene and text choreography may run (the
+ *   hero recede is CSS behind the same media query).
  * - 'lite': motion allowed but touch/small viewport — short transform/opacity
  *   reveals only.
  * - 'static': prefers-reduced-motion — a designed still composition.

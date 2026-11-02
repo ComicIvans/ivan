@@ -274,6 +274,17 @@ export default defineNuxtConfig({
     },
   },
 
+  // Tailwind only generates the theme classes of the Nuxt UI components the
+  // app renders (found by scanning app/ for their tags, plus the components
+  // those depend on) instead of the whole library: the render-blocking CSS
+  // every page loads shrinks accordingly. A component that only appears in a
+  // string or a dynamic <component :is> would need listing here.
+  ui: {
+    experimental: {
+      componentDetection: true,
+    },
+  },
+
   icon: {
     collections: ['tabler', 'circle-flags', 'simple-icons'],
     // Serve icons only from the installed collections; never reach out to

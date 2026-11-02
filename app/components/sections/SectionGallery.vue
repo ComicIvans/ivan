@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import gsap from 'gsap'
-
 defineProps<{ id: string }>()
 
 const { t } = useI18n({ useScope: 'global' })
@@ -91,36 +89,10 @@ onMounted(() => {
       .filter((src): src is string => Boolean(src))
   })
 })
-
-const sectionEl = useTemplateRef<HTMLElement>('sectionEl')
-
-// Depth: each tile drifts at a slightly different speed while the section
-// crosses the viewport (desktop only; scrubbed, so it settles with the scroll).
-useGsapMatchMedia(sectionEl, (ctx) => {
-  if (!ctx.conditions?.fullMotion) return
-
-  const tiles = sectionEl.value ? Array.from(sectionEl.value.querySelectorAll('.gallery-tile')) : []
-  for (const [index, tile] of tiles.entries()) {
-    gsap.fromTo(
-      tile,
-      { y: 24 + (index % 3) * 18 },
-      {
-        y: -(12 + (index % 3) * 10),
-        ease: 'none',
-        scrollTrigger: {
-          trigger: sectionEl.value,
-          start: 'top bottom',
-          end: 'bottom top',
-          scrub: true,
-        },
-      }
-    )
-  }
-})
 </script>
 
 <template>
-  <section :id="id" ref="sectionEl" class="py-20 sm:py-28" :aria-labelledby="`${id}-title`">
+  <section :id="id" class="py-20 sm:py-28" :aria-labelledby="`${id}-title`">
     <div class="flex flex-wrap items-start justify-between gap-6">
       <RevealHeading
         :title="t('gallery.title')"
@@ -134,9 +106,9 @@ useGsapMatchMedia(sectionEl, (ctx) => {
 
     <!-- Tiles keep a CSS ratio, so the covers need no width/height. lg: a fixed
          4 x 2 grid whose cells keep the 16:10 tile ratio. Each cell is a
-         wrapper that carries the layout and the entrance or parallax
+         wrapper that carries the layout and the scroll-driven entrance
          transform, and the link inside it fills it (a one-cell grid stretches
-         it), so the link's own hover lift never competes with them. min-h-0
+         it), so the link's own hover lift never competes with it. min-h-0
          keeps the cover's own ratio from stretching the wrapper. -->
     <div
       v-if="mosaicTiles.length > 0"
@@ -199,15 +171,3 @@ useGsapMatchMedia(sectionEl, (ctx) => {
     </div>
   </section>
 </template>
-
-<style scoped>
-/* Full motion tier (the same query as useMotionTier's 'full'): the scrubbed
-   parallax owns the tile transform. The .reveal entrance animates transform
-   too, and a running CSS animation would override it, so the tiles keep the
-   CSS entrance only on the other tiers. */
-@media (min-width: 1024px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .gallery-tile {
-    animation: none;
-  }
-}
-</style>

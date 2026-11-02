@@ -97,10 +97,11 @@ const homePath = computed(() => localePath('/'))
   scale: 1.01;
 }
 
-/* Idle float reuses the shared keyframe from main.css */
+/* Mirrors .float-y in main.css (keyframe, timing and its finite count of 3);
+   change both together. */
 @media (min-width: 1024px) and (prefers-reduced-motion: no-preference) {
   .header-portrait-idle {
-    animation: float-y 6s ease-in-out infinite;
+    animation: float-y 6s ease-in-out 3;
   }
 }
 

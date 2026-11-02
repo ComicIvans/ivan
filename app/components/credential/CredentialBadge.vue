@@ -58,6 +58,13 @@ const shownRole = computed(() => {
 })
 const tierLabel = computed(() => (props.variant.tierKey ? t(props.variant.tierKey) : ''))
 
+// The holder caret blinks a few times and then stays lit. Keyed by what the
+// visitor would notice, it blinks again when the badge scrolls into view,
+// reprints for another section or the visitor types a name.
+const rootEl = useTemplateRef<HTMLElement>('rootEl')
+const badgeInView = useElementVisibility(rootEl)
+const caretKey = computed(() => `${props.variant.id}:${badgeInView.value}:${visitorName.value}`)
+
 // Imperative handles for the traveling instance (reprint / stamp / swing).
 const emblemA = useTemplateRef<SVGPathElement>('emblemA')
 const emblemB = useTemplateRef<SVGPathElement>('emblemB')
@@ -70,6 +77,7 @@ defineExpose({ emblemA, emblemB, emblemC, stampEl, swingEl })
 
 <template>
   <div
+    ref="rootEl"
     class="credential-badge"
     aria-hidden="true"
     :style="{ '--badge-accent': accentVar }"
@@ -140,7 +148,8 @@ defineExpose({ emblemA, emblemB, emblemC, stampEl, swingEl })
               <p class="badge-back-title font-mono">{{ t('credential.yourBadge') }}</p>
               <p class="badge-holder-label font-mono">{{ t('credential.holder') }}</p>
               <p class="badge-holder-line font-mono">
-                {{ visitorName || '···' }}<span class="badge-caret" aria-hidden="true" />
+                {{ visitorName || '···'
+                }}<span :key="caretKey" class="badge-caret" aria-hidden="true" />
               </p>
             </div>
           </template>
@@ -199,7 +208,8 @@ defineExpose({ emblemA, emblemB, emblemC, stampEl, swingEl })
   box-shadow:
     inset 0 0 0 1px color-mix(in oklab, var(--badge-accent) 35%, transparent),
     0 12px 32px -16px rgb(0 0 0 / 0.45);
-  backdrop-filter: blur(10px);
+  /* No backdrop blur here: docked badges sit on still content. The traveling
+     instance, which the page scrolls beneath, adds it (CredentialLayer). */
 }
 
 .badge-back {
@@ -338,6 +348,9 @@ defineExpose({ emblemA, emblemB, emblemC, stampEl, swingEl })
   min-height: 1.2em;
 }
 
+/* Blinks a few times and then stays lit (see caretKey): the caret is in the
+   DOM on every badge back face, seen or not, and an endless blink would
+   restyle it all the time. */
 @media (prefers-reduced-motion: no-preference) {
   .badge-caret {
     display: inline-block;
@@ -346,7 +359,7 @@ defineExpose({ emblemA, emblemB, emblemC, stampEl, swingEl })
     margin-left: 2px;
     vertical-align: -0.1em;
     background: var(--badge-accent);
-    animation: caret-blink 1.1s step-end infinite;
+    animation: caret-blink 1.1s step-end 6;
   }
 }
 

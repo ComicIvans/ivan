@@ -8,8 +8,11 @@ export default defineAppConfig({
       warning: 'amber',
       error: 'rose',
     },
+    // Nuxt UI pulses skeletons forever, so a lazy gallery photo that has not
+    // loaded yet kept the idle page redrawing. The same pulse runs 8 times
+    // here (an arbitrary value, so it replaces animate-pulse).
     skeleton: {
-      base: 'skeleton-brand rounded-md',
+      base: 'skeleton-brand rounded-md animate-[pulse_2s_cubic-bezier(0.4,0,0.6,1)_8]',
     },
     // The default hover/active state fades primary to 75%, which drops the
     // button text below 4.5:1 (3.96:1 light, 4.29:1 dark); 90% keeps it

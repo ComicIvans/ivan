@@ -182,6 +182,12 @@ If a handler becomes hard to read, extract helpers into `server/utils/`.
   deploy secrets out of `.env`.
 - Production runs behind a single nginx proxy (`docs/nginx.md`): the app sends the
   security headers itself and trusts only the last `X-Forwarded-For` entry.
+- The CSP blocks inline event handlers (`script-src-attr 'none'`), so
+  `server/plugins/stripImageErrorHandler.ts` removes the `onerror` that NuxtImg
+  adds to every server-rendered image. It edits the whole page in `render:html`,
+  so it needs SSR streaming off (the default). After upgrading `@nuxt/image` or
+  enabling `experimental.ssrStreaming`, check that the SSR HTML has no
+  `onerror=` left.
 - Runtime config parsing should go through shared helpers in `shared/utils/config.ts` and `server/utils/runtimeConfig.ts`.
 - Optional integrations should fail closed rather than partially misconfigure themselves.
 
@@ -203,8 +209,9 @@ If a handler becomes hard to read, extract helpers into `server/utils/`.
 `useMotionTier()` is the capability ladder every JS effect gates on:
 
 - `full`: fine pointer with hover, at least 1024px wide, motion allowed. Runs
-  the traveling badge and its timeline thread, SplitText, scrubbed parallax,
-  the pinned projects scene, WebGL, the cursor glow and magnetic hover.
+  the traveling badge and its timeline thread, SplitText, the hero's
+  scroll-driven recede (CSS, `SectionHero.vue`), the pinned projects scene,
+  WebGL, the cursor glow and magnetic hover.
 - `lite`: motion allowed on touch or small screens. Short transform/opacity
   reveals only: no SplitText, pinning, parallax or WebGL.
 - `static`: `prefers-reduced-motion`. A designed still composition: the
@@ -256,12 +263,29 @@ new:
   reduced motion.
 - PhotoSwipe's own transitions for the gallery lightbox.
 - `ogl` for the hero Aurora (`components/bits/Aurora.vue`): WebGL only in a
-  lazily mounted `<ClientOnly>` background gated on the `full` tier and WebGL2
-  support, with a CSS gradient fallback. No Draco/KTX2 loaders (they would
-  require CSP changes).
+  lazily mounted `<ClientOnly>` background gated on the `full` tier, created
+  in an idle callback and only with WebGL2, with a CSS gradient fallback. It
+  draws at 30 fps and freezes on its last frame after 10 s without pointer
+  movement over the hero; the pointer, scrolling back to the hero or
+  returning to the tab wake it. No Draco/KTX2 loaders (they would require CSP
+  changes).
 
 Prefer CSS scroll-driven animations (`animation-timeline`) behind `@supports`
-for simple reveals (the `reveal` class).
+for simple reveals (the `reveal` class) and scroll-linked fades (the hero
+recede): they run off the main thread, while ScrollTrigger scrubs lag behind
+a browser that scrolls asynchronously (every current browser; most visible
+in Firefox). Firefox, Chromium and Safari 26 support them.
+
+Nothing may animate forever while the page is idle: an endless loop keeps
+the browser redrawing 60 times a second (Firefox spent more than a CPU core
+on the old idle home). CSS loops run a few iterations and stop (`float-y`,
+`ink-gradient`, `aurora-ring`, the skeleton pulse in `app.config.ts`, the
+hero's scroll cue);
+loops below the fold start when first seen (the hero's "now" dot, the badge
+caret), the Aurora freezes, and only the transform-only `MarqueeStrip`
+loops on. Backdrop blur is reserved for surfaces the page scrolls beneath
+(`surface-glass-frosted` on the navbar, the traveling badge's faces in
+`CredentialLayer`) and the small icon chips over gallery photos.
 
 ### Shared Building Blocks
 
@@ -275,7 +299,9 @@ Prefer these over bespoke CSS or new components:
   a fade on `lite`), `PageHeader` (gallery and legal pages), `SectionHeader`,
   `TimelineSection` (experience and representation timelines),
   `MarqueeStrip`, `StatCounter`, `LanguageLevel`.
-- Classes: `surface-glass`, `reveal` (scroll-driven entrance),
+- Classes: `surface-glass` (translucent panel, no blur) and
+  `surface-glass-frosted` (adds the backdrop blur, for the navbar), `reveal`
+  (scroll-driven entrance),
   `motion-card`/`motion-link-card`/`motion-link-media` (hover lift),
   `float-y`, `aurora-ring`, `ink-gradient`.
 - Directive `v-spotlight` for cursor-lit cards (adds `.spotlight-card`; the

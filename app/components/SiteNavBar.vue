@@ -139,7 +139,10 @@ onBeforeUnmount(() => {
       :close-label="t('joke.close')"
     />
 
-    <nav :aria-label="t('nav.mainNav')" class="surface-glass fixed inset-x-0 top-0 z-40 shadow-sm">
+    <nav
+      :aria-label="t('nav.mainNav')"
+      class="surface-glass surface-glass-frosted fixed inset-x-0 top-0 z-40 shadow-sm"
+    >
       <div
         class="mx-auto flex h-[var(--navbar-h)] w-11/12 max-w-7xl items-center gap-2 px-2 sm:gap-3 sm:px-4"
       >
