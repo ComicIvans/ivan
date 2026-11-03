@@ -212,6 +212,12 @@ defineExpose({ emblemA, emblemB, emblemC, stampEl, swingEl })
      instance, which the page scrolls beneath, adds it (CredentialLayer). */
 }
 
+/* Firefox ignores backface-visibility on a face without a transform of its
+   own, so a flipped badge showed the front face, mirrored, through the back. */
+.badge-front {
+  transform: rotateY(0deg);
+}
+
 .badge-back {
   transform: rotateY(180deg);
   display: flex;

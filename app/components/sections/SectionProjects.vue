@@ -211,10 +211,7 @@ useGsapMatchMedia(sceneEl, setupScene, {
                 sizes="100vw sm:640px lg:608px"
               />
               <div v-else class="cover-plate motion-link-media absolute inset-0" aria-hidden="true">
-                <UIcon
-                  :name="project.icon"
-                  class="plate-icon absolute right-6 bottom-0 size-24 translate-y-1/4"
-                />
+                <UIcon :name="project.icon" class="plate-icon absolute right-6 bottom-6 size-20" />
               </div>
             </div>
             <div class="p-4 sm:p-6">
@@ -351,6 +348,8 @@ useGsapMatchMedia(sceneEl, setupScene, {
   opacity: 0.35;
 }
 
+/* Whole, never cut: its 5rem plus the 1.5rem insets fit the 8rem minimum
+   cover of the pinned scene. */
 .plate-icon {
   color: var(--card-accent);
   opacity: 0.22;
