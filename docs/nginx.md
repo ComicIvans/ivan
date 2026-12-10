@@ -30,19 +30,27 @@ la mínima información personal.
   `Content-Security-Policy` se aplican a la vez, de modo que una política de
   nginx podría bloquear recursos que la de la aplicación permite. Las
   cabeceras de caché también las pone la aplicación, según la ruta.
-- **Un solo dominio canónico.** `isalidocobo.page` sirve la web;
-  `ivan.wupp.dev` y `www.isalidocobo.page` responden con un 301 a la misma
-  ruta del dominio canónico, en lugar de servir una copia del sitio.
+- **Un solo dominio canónico.** `ivansalido.com` sirve la web;
+  `www.ivansalido.com` y los dominios anteriores (`isalidocobo.page`,
+  `www.isalidocobo.page` e `ivan.wupp.dev`) responden con un 301 a la misma
+  ruta del dominio canónico, en lugar de servir una copia del sitio. Debe
+  coincidir con el `SITE_URL` con el que se compila la imagen: la aplicación
+  solo acepta el formulario de contacto desde ese origen (o desde el `Host` de
+  la petición).
 
 ## Archivos
 
-| Archivo                            | Destino en el VPS                             |
-| ---------------------------------- | --------------------------------------------- |
-| `conf.d/00-isalidocobo-http.conf`  | `/etc/nginx/conf.d/00-isalidocobo-http.conf`  |
-| `conf.d/isalidocobo.page.conf`     | `/etc/nginx/conf.d/isalidocobo.page.conf`     |
-| `conf.d/www.isalidocobo.page.conf` | `/etc/nginx/conf.d/www.isalidocobo.page.conf` |
-| `logrotate-nginx-isalidocobo`      | `/etc/logrotate.d/nginx-isalidocobo`          |
-| `apply.sh`                         | se ejecuta desde la carpeta copiada           |
+| Archivo                           | Destino en el VPS                            |
+| --------------------------------- | -------------------------------------------- |
+| `conf.d/00-isalidocobo-http.conf` | `/etc/nginx/conf.d/00-isalidocobo-http.conf` |
+| `conf.d/ivansalido.com.conf`      | `/etc/nginx/conf.d/ivansalido.com.conf`      |
+| `logrotate-nginx-isalidocobo`     | `/etc/logrotate.d/nginx-isalidocobo`         |
+| `apply.sh`                        | se ejecuta desde la carpeta copiada          |
+
+Los nombres `isalidocobo` de los ajustes de `http {}`, del formato de registro,
+del directorio de registros y de la regla de logrotate vienen del dominio
+anterior y se mantienen: son solo nombres, y el aviso legal describe esos
+registros.
 
 ### `conf.d/00-isalidocobo-http.conf`
 
@@ -66,15 +74,17 @@ El formato `main` y las líneas `add_header` del `http {}` de `nginx.conf` se
 quedan como están (otros sitios del servidor los usan): los vhosts de este
 sitio los sustituyen por los suyos.
 
-### `conf.d/isalidocobo.page.conf`
+### `conf.d/ivansalido.com.conf`
 
 - **`upstream nuxt_ivan`** con `keepalive`: reutiliza las conexiones con el
   contenedor (por eso `proxy_http_version 1.1` y `Connection ""`).
-- **Puerto 80** de `isalidocobo.page` e `ivan.wupp.dev`: 301 a HTTPS en el
-  dominio canónico.
-- **`ivan.wupp.dev` en 443**: 301 a la misma ruta de `isalidocobo.page`. El
-  certificado de `isalidocobo.page` cubre también `ivan.wupp.dev` y `www`.
-- **`isalidocobo.page` en 443**: el proxy a la aplicación, con
+- **Puerto 80** de todos los nombres: 301 a HTTPS en el dominio canónico, en
+  un solo salto.
+- **`www.ivansalido.com` en 443**: 301 a la misma ruta de `ivansalido.com`.
+- **Dominios anteriores en 443** (`isalidocobo.page`, `www.isalidocobo.page`
+  e `ivan.wupp.dev`): 301 a la misma ruta de `ivansalido.com`, con el
+  certificado de `isalidocobo.page`, que cubre los tres.
+- **`ivansalido.com` en 443**: el proxy a la aplicación, con
   `client_max_body_size 64k` (el mayor cuerpo legítimo es un informe CSP, y es
   el único límite para los cuerpos enviados por partes, que no llevan
   `Content-Length`), `X-Forwarded-For $remote_addr` (descarta lo que envíe el
@@ -86,14 +96,9 @@ sitio los sustituyen por los suyos.
   queda fuera de esa regla para que sigan funcionando los retos de Let's
   Encrypt y los archivos que la aplicación sirve ahí.
 
-### `conf.d/www.isalidocobo.page.conf`
-
-`www.isalidocobo.page`, en 80 y 443: 301 a la misma ruta del dominio
-canónico.
-
 ### Detalles comunes a los vhosts
 
-- **Registros propios.** Los tres vhosts escriben en
+- **Registros propios.** Todos los `server` escriben en
   `/var/log/nginx/isalidocobo/access.log` (formato `isalidocobo_privacy`) y
   `/var/log/nginx/isalidocobo/error.log` (nivel `warn`). El registro de
   errores no admite un formato propio: sus líneas incluyen la IP completa del
@@ -112,12 +117,19 @@ canónico.
 - **`reuseport` una sola vez.** Solo puede aparecer una vez por dirección y
   puerto entre todos los vhosts, así que solo lo llevan las dos directivas
   `listen 443 quic` del vhost canónico.
-- **Líneas `# managed by Certbot`.** Las rutas del certificado y los bloques
-  `if ($host = …)` del puerto 80 se mantienen tal como los dejó certbot, para
-  que las renovaciones y una futura ejecución de `certbot --nginx` encuentren
-  lo que esperan y no los dupliquen. Esos `if` mandan primero a HTTPS en el
-  mismo dominio (`http://ivan.wupp.dev` → `https://ivan.wupp.dev` →
-  `https://isalidocobo.page`): son dos saltos, pero el resultado es el mismo.
+- **Dos certificados, sin `certbot --nginx`.** Ninguno de los dos lo instala
+  certbot en estos archivos, así que no hay líneas `# managed by Certbot` ni
+  bloques `if ($host = …)`:
+  - `ivansalido.com` (y `www`) se emitió con el reto DNS-01 de Cloudflare
+    (`certbot certonly --dns-cloudflare`, ECDSA P-384, con
+    `--deploy-hook "systemctl reload nginx"`). Se renueva sin pasar por nginx,
+    y el hook hace que nginx cargue el certificado nuevo.
+  - `isalidocobo.page` (que cubre también `www.isalidocobo.page` e
+    `ivan.wupp.dev`) se sigue renovando con el plugin de nginx (HTTP-01): el
+    plugin atiende el reto en el `server` del puerto 80, que incluye esos
+    nombres. Cuando se dejen esos dominios, basta con quitar ese `server` de
+    443 y sus nombres del de 80, y borrar el certificado
+    (`sudo certbot delete --cert-name isalidocobo.page`).
 
 ### `logrotate-nginx-isalidocobo`
 
@@ -137,8 +149,10 @@ Instala todo lo anterior en el VPS:
 1. Copia los archivos que va a sustituir en `/root/nginx-backup-<fecha>`.
 2. Crea `/var/log/nginx/isalidocobo/` (propietario `nginx:adm`, `750`) y sus
    dos registros (`640`).
-3. Instala los tres `.conf` en `/etc/nginx/conf.d/` y la regla de logrotate en
-   `/etc/logrotate.d/nginx-isalidocobo`.
+3. Instala los dos `.conf` en `/etc/nginx/conf.d/`, retira los vhosts de la
+   configuración anterior (`isalidocobo.page.conf` y
+   `www.isalidocobo.page.conf`, que definen el mismo `upstream`) e instala la
+   regla de logrotate en `/etc/logrotate.d/nginx-isalidocobo`.
 4. Ejecuta `nginx -t`. Si falla, restaura la copia y termina sin recargar.
 5. Comprueba la regla con `logrotate -d`, recarga nginx y muestra las
    comprobaciones: cada cabecera de seguridad una sola vez, las redirecciones,
@@ -203,17 +217,21 @@ sudo ls -l --time-style=long-iso /var/log/nginx/access.log* /var/log/nginx/error
 # Each security header must appear exactly once (every line ends in 1).
 for h in content-security-policy strict-transport-security x-frame-options \
   x-content-type-options referrer-policy permissions-policy; do
-  printf '%s %s\n' "$h" "$(curl -sSI https://isalidocobo.page/ | grep -ci "^$h:")"
+  printf '%s %s\n' "$h" "$(curl -sSI https://ivansalido.com/ | grep -ci "^$h:")"
 done
 
 # Also on an API error, which nginx used to answer with conflicting values.
-curl -sSI https://isalidocobo.page/api/no-existe | grep -i '^x-frame-options:'
+curl -sSI https://ivansalido.com/api/no-existe | grep -i '^x-frame-options:'
 
-# The secondary domains and plain HTTP redirect to the same path on the
-# canonical domain: expect 301 and location: https://isalidocobo.page/galeria
-curl -sSI https://ivan.wupp.dev/galeria | grep -iE '^(HTTP|location)'
-curl -sSI https://www.isalidocobo.page/galeria | grep -iE '^(HTTP|location)'
-curl -sSI http://isalidocobo.page/galeria | grep -iE '^(HTTP|location)'
+# www, the previous domains and plain HTTP redirect to the same path on the
+# canonical domain: expect 301 and location: https://ivansalido.com/galeria
+for u in https://www.ivansalido.com http://ivansalido.com https://isalidocobo.page \
+  https://www.isalidocobo.page https://ivan.wupp.dev; do
+  curl -sSI "$u/galeria" | grep -iE '^(HTTP|location)'
+done
+
+# Both certificates renew (the DNS-01 one runs without nginx).
+sudo certbot renew --dry-run
 
 # Anonymised access log: the addresses end in .0 or ::
 sudo tail -n 5 /var/log/nginx/isalidocobo/access.log

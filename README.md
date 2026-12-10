@@ -2,9 +2,10 @@
 
 Portfolio personal de Iván Salido Cobo construido con Nuxt 4, Nuxt UI y Nuxt Content. Incluye una web pública multidioma, una galería editorial gestionada desde Markdown y un formulario de contacto con envío por SMTP.
 
-URL de producción: [isalidocobo.page](https://isalidocobo.page). El dominio
-secundario [ivan.wupp.dev](https://ivan.wupp.dev) debe redirigir a ella con
-un 301 (ver [docs/nginx.md](docs/nginx.md)).
+URL de producción: [ivansalido.com](https://ivansalido.com). Los dominios
+anteriores (`isalidocobo.page`, `www.isalidocobo.page` e `ivan.wupp.dev`) y
+`www.ivansalido.com` deben redirigir a ella con un 301 (ver
+[docs/nginx.md](docs/nginx.md)).
 
 ## Qué incluye
 

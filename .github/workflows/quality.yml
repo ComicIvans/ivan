@@ -11,7 +11,7 @@ jobs:
     env:
       # nuxt.config requires a canonical site URL to load (postinstall runs
       # `nuxt prepare`); the public production URL is not a secret.
-      SITE_URL: https://isalidocobo.page
+      SITE_URL: https://ivansalido.com
     steps:
       - uses: actions/checkout@v7
       # Installs the pnpm version pinned in package.json "packageManager".
