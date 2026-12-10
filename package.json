@@ -18,8 +18,8 @@
     "verify:content": "node scripts/verify-content.mjs",
     "verify:i18n": "node scripts/verify-i18n.mjs",
     "gallery:add": "node scripts/gallery-add.mjs",
-    "deploy:local": "bash ./deploy-local.sh",
-    "deploy:vps": "bash ./deploy.sh"
+    "deploy:local": "node scripts/run-bash.mjs ./deploy-local.sh",
+    "deploy:vps": "node scripts/run-bash.mjs ./deploy.sh"
   },
   "dependencies": {
     "@formkit/auto-animate": "^0.10.0",

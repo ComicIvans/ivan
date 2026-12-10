@@ -233,6 +233,12 @@ pnpm deploy:vps
 `pnpm deploy` no sirve: es un comando propio de pnpm (despliegue de
 paquetes de un workspace) y no ejecuta este script.
 
+En Windows, los dos scripts se ejecutan con el bash de Git for Windows
+(`scripts/run-bash.mjs`), no con el `bash` que haya en el `PATH`: ese suele
+ser el de WSL, que no tiene las claves ni el `~/.ssh/config` de tu usuario de
+Windows ni IPv6, así que la copia al VPS fallaría. Para usar otro bash,
+indica su ruta en `GIT_BASH`.
+
 Preparación del VPS (una sola vez):
 
 1. Instala Docker con el plugin Compose y crea `REMOTE_DIR`.

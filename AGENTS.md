@@ -350,6 +350,10 @@ Deployment commands:
 - `pnpm deploy:local`
 - `pnpm deploy:vps` (not `pnpm deploy`, which is pnpm's built-in workspace command)
 
+Both run their script through `scripts/run-bash.mjs`, which on Windows uses Git
+for Windows' bash: the `bash` on PATH is usually WSL's, which lacks the Windows
+user's SSH keys and config.
+
 ---
 
 ## Commit Guidelines
